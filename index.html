@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Моё расписание</title>
+<meta name="theme-color" content="#1e293b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Расписание">
+<link rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%22%D0%A0%D0%B0%D1%81%D0%BF%D0%B8%D1%81%D0%B0%D0%BD%D0%B8%D0%B5%22%2C%22short_name%22%3A%22%D0%A0%D0%B0%D1%81%D0%BF%D0%B8%D1%81%D0%B0%D0%BD%D0%B8%D0%B5%22%2C%22display%22%3A%22standalone%22%2C%22background_color%22%3A%22%230f172a%22%2C%22theme_color%22%3A%221e293b%22%7D">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: #0f172a;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    min-height: 100vh;
+    padding: 20px;
+    padding-top: max(20px, env(safe-area-inset-top));
+    padding-bottom: max(20px, env(safe-area-inset-bottom));
+  }
+
+  .schedule-widget {
+    width: 100%;
+    max-width: 480px;
+    background: #1e293b;
+    border-radius: 20px;
+    padding: 24px;
+    box-shadow: 0 20px 50px rgba(0,0,0,.45);
+    color: #e2e8f0;
+  }
+
+  .widget-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 14px;
+  }
+  .widget-title { font-size: 20px; font-weight: 700; }
+  .today-badge {
+    background: #38bdf8;
+    color: #0f172a;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+  }
+
+  /* ===== ОБРАТНЫЙ ОТСЧЁТ ===== */
+  .countdown-box {
+    background: linear-gradient(135deg, #0ea5e9, #6366f1);
+    border-radius: 16px;
+    padding: 14px 16px;
+    margin-bottom: 14px;
+    color: #fff;
+    display: none;
+  }
+  .countdown-box.show { display: block; }
+  .countdown-box.break { background: linear-gradient(135deg, #f59e0b, #ef4444); }
+  .countdown-label { font-size: 12px; opacity: .9; margin-bottom: 4px; text-transform: uppercase; letter-spacing: .5px; }
+  .countdown-subject { font-size: 15px; font-weight: 700; margin-bottom: 8px; }
+  .countdown-time { font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
+  .countdown-time small { font-size: 13px; font-weight: 600; opacity: .85; }
+
+  /* ===== ЕЖЕДНЕВНЫЙ ОТЧЁТ ===== */
+  .report-box {
+    background: #273449;
+    border-radius: 16px;
+    padding: 14px 16px;
+    margin-bottom: 18px;
+    border: 1px solid #334155;
+  }
+  .report-title {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: .5px;
+    color: #94a3b8;
+    margin-bottom: 10px;
+  }
+  .report-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .report-item {
+    background: #1e293b;
+    border-radius: 10px;
+    padding: 10px 12px;
+  }
+  .report-item .value { font-size: 16px; font-weight: 700; color: #38bdf8; }
+  .report-item .label { font-size: 11px; color: #94a3b8; margin-top: 2px; }
+  .report-item.wide { grid-column: 1 / -1; }
+  .report-item.wide .value { color: #22c55e; }
+
+  .days { display: flex; gap: 6px; margin-bottom: 18px; }
+  .day-btn {
+    flex: 1;
+    background: #334155;
+    border: none;
+    color: #cbd5e1;
+    padding: 10px 0;
+    border-radius: 12px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: .2s;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+  }
+  .day-btn .num { font-size: 15px; }
+  .day-btn:hover { background: #475569; }
+  .day-btn.active { background: #38bdf8; color: #0f172a; }
+  .day-btn.weekend { color: #f87171; }
+  .day-btn.active.weekend { color: #0f172a; }
+
+  .lessons { display: flex; flex-direction: column; gap: 10px; }
+  .lesson {
+    display: flex;
+    gap: 14px;
+    background: #273449;
+    border-radius: 14px;
+    padding: 14px;
+    border-left: 4px solid #38bdf8;
+    transition: .2s;
+  }
+  .lesson:hover { transform: translateX(4px); background: #2f3f57; }
+  .lesson.saturday { border-left-color: #f472b6; }
+  .lesson.current {
+    background: #1e3a5f;
+    border-left-color: #22c55e;
+    box-shadow: 0 0 0 2px rgba(34,197,94,.35);
+  }
+  .lesson-num { min-width: 26px; font-size: 13px; font-weight: 700; color: #94a3b8; padding-top: 2px; }
+  .lesson-time { min-width: 92px; font-size: 12px; font-weight: 700; color: #38bdf8; line-height: 1.6; }
+  .lesson.saturday .lesson-time { color: #f472b6; }
+  .lesson-time span { display: block; color: #94a3b8; font-weight: 400; }
+  .lesson-info h4 { font-size: 15px; margin-bottom: 4px; }
+  .lesson-info p { font-size: 13px; color: #94a3b8; }
+
+  .break-note { text-align: center; font-size: 11px; color: #64748b; margin: 2px 0; }
+  .empty { text-align: center; padding: 30px 0; color: #64748b; font-size: 14px; }
+  .parity-note {
+    margin-top: 16px;
+    font-size: 12px;
+    color: #94a3b8;
+    text-align: center;
+    border-top: 1px solid #334155;
+    padding-top: 12px;
+  }
+
+  /* Кнопка-подсказка для установки */
+  .install-hint {
+    margin-top: 16px;
+    font-size: 12px;
+    color: #64748b;
+    text-align: center;
+    line-height: 1.5;
+  }
+  .install-hint b { color: #94a3b8; }
+</style>
+</head>
+<body>
+
+<div class="schedule-widget">
+  <div class="widget-header">
+    <div class="widget-title">📅 Моё расписание</div>
+    <div class="today-badge" id="todayBadge">Сегодня</div>
+  </div>
+
+  <div class="countdown-box" id="countdownBox">
+    <div class="countdown-label" id="countdownLabel"></div>
+    <div class="countdown-subject" id="countdownSubject"></div>
+    <div class="countdown-time" id="countdownTime"></div>
+  </div>
+
+  <div class="report-box" id="reportBox">
+    <div class="report-title" id="reportTitle">📊 Отчёт за день</div>
+    <div class="report-grid" id="reportGrid"></div>
+  </div>
+
+  <div class="days" id="days"></div>
+  <div class="lessons" id="lessons"></div>
+  <div class="parity-note" id="parityNote"></div>
+
+  <div class="install-hint">
+    <b>📱 На главный экран:</b> меню браузера → «Поделиться» → «На экран „Домой“»
+  </div>
+</div>
+
+<script>
+/* ===== ЗВОНКИ ===== */
+const BELLS_WEEKDAY = [
+  { start: "08:30", end: "09:15" }, { start: "09:20", end: "10:05" },
+  { start: "10:15", end: "11:00" }, { start: "11:05", end: "11:50" },
+  { start: "12:20", end: "13:05" }, { start: "13:10", end: "13:55" },
+  { start: "14:05", end: "14:50" }, { start: "14:55", end: "15:40" },
+  { start: "15:50", end: "16:35" }, { start: "16:40", end: "17:25" },
+  { start: "17:30", end: "18:15" }, { start: "18:20", end: "19:05" }
+];
+const BELLS_SATURDAY = [
+  { start: "08:30", end: "09:15" }, { start: "09:20", end: "10:05" },
+  { start: "10:10", end: "10:55" }, { start: "11:00", end: "11:45" },
+  { start: "11:50", end: "12:35" }, { start: "12:40", end: "13:25" },
+  { start: "13:30", end: "14:15" }, { start: "14:20", end: "15:05" }
+];
+
+const PAIR_WEEKDAY = [
+  { part1: BELLS_WEEKDAY[0], part2: BELLS_WEEKDAY[1] },
+  { part1: BELLS_WEEKDAY[2], part2: BELLS_WEEKDAY[3] },
+  { part1: BELLS_WEEKDAY[4], part2: BELLS_WEEKDAY[5] },
+  { part1: BELLS_WEEKDAY[6], part2: BELLS_WEEKDAY[7] },
+  { part1: BELLS_WEEKDAY[8], part2: BELLS_WEEKDAY[9] },
+  { part1: BELLS_WEEKDAY[10], part2: BELLS_WEEKDAY[11] }
+];
+const PAIR_SATURDAY = [
+  { part1: BELLS_SATURDAY[0], part2: BELLS_SATURDAY[1] },
+  { part1: BELLS_SATURDAY[2], part2: BELLS_SATURDAY[3] },
+  { part1: BELLS_SATURDAY[4], part2: BELLS_SATURDAY[5] },
+  { part1: BELLS_SATURDAY[6], part2: BELLS_SATURDAY[7] }
+];
+
+/* ===== ПРЕДМЕТЫ ===== */
+const schedule = {
+  Пн: [{ subject: "Литература / Физика", dynamic: true }, { subject: "Биология" }, { subject: "ОБЗР" }],
+  Вт: [{ subject: "Информатика" }, { subject: "Русский язык" }, { subject: "Математика" }],
+  Ср: [{ subject: "Физкультура" }, { subject: "Математика" }, { subject: "Обществознание" }],
+  Чт: [{ subject: "История" }, { subject: "Химия" }, { subject: "Английский" }],
+  Пт: [{ subject: "Математика" }, { subject: "ОБЗР" }, { subject: "Литература" }],
+  Сб: [{ subject: "Информатика" }, { subject: "Математика" }, { subject: "Физика" }],
+  Вс: []
+};
+
+/* ===== НЕДЕЛИ ===== */
+const WEEK_ANCHOR = new Date(2026, 11, 14);
+function getWeekNumber(date) {
+  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const a = new Date(WEEK_ANCHOR.getFullYear(), WEEK_ANCHOR.getMonth(), WEEK_ANCHOR.getDate());
+  return Math.floor(Math.round((d - a) / 86400000) / 7);
+}
+function isLitWeek(date = new Date()) {
+  const n = getWeekNumber(date);
+  return ((n % 2) + 2) % 2 === 0;
+}
+
+const dayNames = ["Вс", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
+const todayKey = dayNames[new Date().getDay()];
+
+const daysEl = document.getElementById("days");
+const lessonsEl = document.getElementById("lessons");
+const parityNote = document.getElementById("parityNote");
+const countdownBox = document.getElementById("countdownBox");
+const countdownLabel = document.getElementById("countdownLabel");
+const countdownSubject = document.getElementById("countdownSubject");
+const countdownTime = document.getElementById("countdownTime");
+const reportTitle = document.getElementById("reportTitle");
+const reportGrid = document.getElementById("reportGrid");
+
+function timeToDate(timeStr, base = new Date()) {
+  const [h, m] = timeStr.split(":").map(Number);
+  const d = new Date(base);
+  d.setHours(h, m, 0, 0);
+  return d;
+}
+function getSubjectForDay(key, idx) {
+  const item = schedule[key][idx];
+  return item.dynamic ? (isLitWeek() ? "Литература" : "Физика") : item.subject;
+}
+
+/* ===== ОТЧЁТ ЗА ДЕНЬ ===== */
+function renderReport(key) {
+  const list = schedule[key] || [];
+  const isToday = key === todayKey;
+  reportTitle.textContent = isToday ? "📊 Отчёт за сегодня" : `📊 Отчёт за ${key}`;
+
+  if (!list.length) {
+    reportGrid.innerHTML = `<div class="report-item wide"><div class="value">Выходной 🎉</div><div class="label">пар нет — отдыхай</div></div>`;
+    return;
+  }
+
+  const isSat = key === "Сб";
+  const pairs = isSat ? PAIR_SATURDAY : PAIR_WEEKDAY;
+
+  let firstStart = pairs[0].part1.start;
+  let lastEnd = pairs[list.length - 1].part2.end;
+  let totalMinutes = 0;
+
+  list.forEach((_, i) => {
+    const p = pairs[i];
+    if (!p) return;
+    totalMinutes += (timeToDate(p.part1.end) - timeToDate(p.part1.start)) / 60000;
+    totalMinutes += (timeToDate(p.part2.end) - timeToDate(p.part2.start)) / 60000;
+  });
+
+  const hh = Math.floor(totalMinutes / 60);
+  const mm = Math.round(totalMinutes % 60);
+  const totalStr = hh ? `${hh} ч ${mm} мин` : `${mm} мин`;
+
+  // прогресс: сколько пар уже прошло (если сегодня)
+  let progressHtml = "";
+  if (isToday) {
+    const now = new Date();
+    let done = 0;
+    list.forEach((_, i) => {
+      const p = pairs[i];
+      if (p && now >= timeToDate(p.part2.end)) done++;
+    });
+    const pct = Math.round((done / list.length) * 100);
+    progressHtml = `
+      <div class="report-item wide">
+        <div class="value">${done} из ${list.length} пар пройдено (${pct}%)</div>
+        <div class="label">прогресс дня</div>
+      </div>`;
+  }
+
+  reportGrid.innerHTML = `
+    <div class="report-item wide">
+      <div class="value">${list.length} пары · ${totalStr} учёбы</div>
+      <div class="label">всего за день</div>
+    </div>
+    <div class="report-item">
+      <div class="value">${firstStart}</div>
+      <div class="label">начало</div>
+    </div>
+    <div class="report-item">
+      <div class="value">${lastEnd}</div>
+      <div class="label">конец</div>
+    </div>
+    ${progressHtml}
+  `;
+}
+
+/* ===== ОБРАТНЫЙ ОТСЧЁТ ===== */
+function updateCountdown() {
+  const now = new Date();
+  const key = dayNames[now.getDay()];
+  const list = schedule[key] || [];
+  if (!list.length) { countdownBox.classList.remove("show"); return; }
+
+  const isSat = key === "Сб";
+  const pairs = isSat ? PAIR_SATURDAY : PAIR_WEEKDAY;
+
+  for (let i = 0; i < list.length; i++) {
+    const p = pairs[i]; if (!p) continue;
+    const p1s = timeToDate(p.part1.start, now);
+    const p1e = timeToDate(p.part1.end, now);
+    const p2s = timeToDate(p.part2.start, now);
+    const p2e = timeToDate(p.part2.end, now);
+    const subject = getSubjectForDay(key, i);
+
+    if (now >= p1s && now < p1e) return showCountdown("Идёт пара · 1 часть", subject, p1e - now, false);
+    if (now >= p1e && now < p2s) return showCountdown("Перерыв внутри пары", subject, p2s - now, true);
+    if (now >= p2s && now < p2e) return showCountdown("Идёт пара · 2 часть", subject, p2e - now, false);
+
+    if (now >= p2e) {
+      const next = pairs[i + 1];
+      if (next) {
+        const nextStart = timeToDate(next.part1.start, now);
+        if (now < nextStart) {
+          return showCountdown("Перемена до следующей пары", getSubjectForDay(key, i + 1), nextStart - now, true);
+        }
+      }
+    }
+  }
+
+  const firstStart = timeToDate(pairs[0].part1.start, now);
+  if (now < firstStart) {
+    return showCountdown("До начала первой пары", getSubjectForDay(key, 0), firstStart - now, true);
+  }
+
+  countdownBox.classList.add("show");
+  countdownBox.classList.remove("break");
+  countdownLabel.textContent = "Учёба на сегодня окончена";
+  countdownSubject.textContent = "🎉 Отдыхай!";
+  countdownTime.innerHTML = "";
+}
+
+function showCountdown(label, subject, diffMs, isBreak) {
+  if (diffMs <= 0) return;
+  const totalSec = Math.floor(diffMs / 1000);
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  countdownBox.classList.add("show");
+  countdownBox.classList.toggle("break", isBreak);
+  countdownLabel.textContent = label;
+  countdownSubject.textContent = subject;
+  const pad = n => String(n).padStart(2, "0");
+  countdownTime.innerHTML = h > 0
+    ? `${h}<small>ч</small> ${pad(m)}<small>м</small> ${pad(s)}<small>с</small>`
+    : `${pad(m)}<small>м</small> ${pad(s)}<small>с</small>`;
+}
+
+/* ===== РЕНДЕР ===== */
+function renderDays(activeKey) {
+  daysEl.innerHTML = "";
+  ["Пн","Вт","Ср","Чт","Пт","Сб","Вс"].forEach(key => {
+    const btn = document.createElement("button");
+    btn.className = "day-btn" +
+      (key === activeKey ? " active" : "") +
+      ((key === "Сб" || key === "Вс") ? " weekend" : "");
+    btn.innerHTML = `<span class="num">${key}</span>` +
+      (key === todayKey ? `<span style="font-size:10px">сегодня</span>` : "");
+    btn.onclick = () => { renderDays(key); renderLessons(key); renderReport(key); };
+    daysEl.appendChild(btn);
+  });
+}
+
+function renderLessons(key) {
+  const list = schedule[key] || [];
+  if (!list.length) {
+    lessonsEl.innerHTML = `<div class="empty">🎉 Выходной — пар нет</div>`;
+    parityNote.textContent = "";
+    return;
+  }
+
+  const isSat = key === "Сб";
+  const pairs = isSat ? PAIR_SATURDAY : PAIR_WEEKDAY;
+  const now = new Date();
+  const isToday = key === todayKey;
+
+  let html = "";
+  list.forEach((item, i) => {
+    const p = pairs[i]; if (!p) return;
+    const subject = getSubjectForDay(key, i);
+    const p1s = timeToDate(p.part1.start, now);
+    const p2e = timeToDate(p.part2.end, now);
+    const isCurrent = isToday && now >= p1s && now < p2e;
+
+    const timeBlock = `${p.part1.start} – ${p.part1.end}<br><span>${p.part2.start} – ${p.part2.end}</span>`;
+    html += `
+      <div class="lesson ${isSat ? "saturday" : ""} ${isCurrent ? "current" : ""}">
+        <div class="lesson-num">${i + 1}</div>
+        <div class="lesson-time">${timeBlock}</div>
+        <div class="lesson-info">
+          <h4>${subject}${isCurrent ? " ⏳" : ""}</h4>
+          <p>${isSat ? "суббота" : "будний день"} · перерыв 5 мин внутри пары</p>
+        </div>
+      </div>`;
+    if (i < list.length - 1) {
+      html += `<div class="break-note">перемена до ${pairs[i + 1].part1.start}</div>`;
+    }
+  });
+
+  lessonsEl.innerHTML = html;
+  const lit = isLitWeek();
+  parityNote.textContent = `Понедельник 1-я пара: ${lit ? "Литература" : "Физика"} (${lit ? "эта неделя" : "следующая неделя"})`;
+}
+
+/* ===== СТАРТ ===== */
+renderDays(todayKey);
+renderLessons(todayKey);
+renderReport(todayKey);
+updateCountdown();
+setInterval(() => {
+  updateCountdown();
+  if (new Date().getSeconds() === 0) {
+    renderLessons(todayKey);
+    renderReport(todayKey);
+  }
+}, 1000);
+</script>
+
+</body>
+</html>
